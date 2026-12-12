@@ -114,6 +114,29 @@ def v2_tools(wh):
     ]
 
 
+# ---------------------------------------------------------------- v5
+def v5_tools(wh):
+    """v5: v4's trace showed the model had the right facts but ranked them by what Sam asked about, not by
+    urgency. So the ranking moves into code: monday_priorities returns the to-do list already in order, and the
+    model only has to word it and add the lot."""
+    specs = v2_tools(wh)
+    funcs = {n: f for n, _, _, f in specs}
+
+    def monday_priorities():
+        short = json.loads(funcs["find_short_parts"]())
+        late = json.loads(funcs["late_orders_summary"]())
+        todo = []
+        for r in short:
+            todo.append("Call %s about %s: short %d units, blocks %s." % (
+                r["worstSupplier"], r["name"], r["short"], ", ".join(r["baskets"])))
+        stores = ", ".join("%s (%d late)" % (s["store"], s["lateOrders"]) for s in late["byStore"][:3])
+        todo.append("Ship the late store orders that good stock covers: %d orders are late, oldest at %s." % (late["lateOrders"], stores))
+        return _short({"todo_in_order": todo})
+
+    return [("monday_priorities", "Sam's Monday to-do list, already ranked by urgency (shortages first, then late orders). "
+             "Call this first.", {}, monday_priorities)] + [s for s in specs if s[0] in ("next_good_lot", "inbound_for_part")]
+
+
 def schemas(specs):
     return [{"type": "function", "function": {"name": n, "description": d,
                                                "parameters": {"type": "object", "properties": p, "required": list(p)}}}

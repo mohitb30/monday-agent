@@ -44,7 +44,12 @@ CHECKLIST = (" Work through this checklist every Monday: 1) find_short_parts (wh
 # v3's final answer was a data dump cut off at max_tokens (finish_reason "length"), so the answer format is
 # now fixed to a short numbered list and the token budget for the answer is larger.
 ANSWER_FORMAT = (" When you have the facts, answer with at most 6 numbered to-dos, one line each, no tables and no raw data.")
-MAX_TOKENS = {"v1": 512, "v2": 512, "v3": 512, "v4": 768}
+MAX_TOKENS = {"v1": 512, "v2": 512, "v3": 512, "v4": 768, "v5": 768}
+
+# v5: v4 plus ranking in code. v4's trace had find_short_parts saying candy canes were the worst shortage, yet the
+# answer led with gingerbread cookies because Sam asked about them. monday_priorities returns the list in order.
+V5_PROMPT = (" Call monday_priorities first and keep its order; then call next_good_lot for any item Sam asks about. "
+             "Answer with the to-dos from monday_priorities in the same order, then the lot to pick, one line each.")
 
 
 class Recorder:
@@ -95,8 +100,8 @@ def parse_tool_calls(text, lenient=False):
 
 def run(question, tool_version, llm, rec, run_id):
     wh = Warehouse()
-    specs = toolkit.v1_tools(wh) if tool_version == "v1" else toolkit.v2_tools(wh)
-    system = SYSTEM + (CHECKLIST if tool_version in ("v3", "v4") else "") + (ANSWER_FORMAT if tool_version == "v4" else "")
+    specs = toolkit.v1_tools(wh) if tool_version == "v1" else toolkit.v5_tools(wh) if tool_version == "v5" else toolkit.v2_tools(wh)
+    system = SYSTEM + (CHECKLIST if tool_version in ("v3", "v4") else "") + (ANSWER_FORMAT if tool_version == "v4" else "") + (V5_PROMPT if tool_version == "v5" else "")
     seen = set()
     funcs = {n: f for n, _, _, f in specs}
     schemas = toolkit.schemas(specs)
@@ -134,7 +139,7 @@ def run(question, tool_version, llm, rec, run_id):
                 ms = int((time.time() - t0) * 1000)
                 text = r["choices"][0]["message"].get("content") or ""
                 u = r["usage"]
-                calls = parse_tool_calls(text, lenient=(tool_version == "v4"))
+                calls = parse_tool_calls(text, lenient=(tool_version in ("v4", "v5")))
                 chat_span.set_attributes({
                     "gen_ai.usage.input_tokens": u["prompt_tokens"], "gen_ai.usage.output_tokens": u["completion_tokens"],
                     "gen_ai.usage.total_tokens": u["total_tokens"], "gen_ai.response.finish_reasons": json.dumps([r["choices"][0]["finish_reason"]]),
@@ -162,7 +167,7 @@ def run(question, tool_version, llm, rec, run_id):
                         if name not in funcs:
                             raise toolkit.ToolError("unknown tool %r; available: %s" % (name, ", ".join(funcs)))
                         key = name + json.dumps(c["arguments"], sort_keys=True)
-                        if tool_version == "v4" and key in seen:
+                        if tool_version in ("v4", "v5") and key in seen:
                             result = json.dumps({"note": "You already called %s with these arguments; the result is above. Answer Sam now." % name})
                             status = "duplicate"
                             tool_span.set_attributes({"monday.duplicate_call": True})
@@ -196,7 +201,7 @@ def run(question, tool_version, llm, rec, run_id):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("question", nargs="?", default="It's Monday 8am. What should I do first? Also, which lot of gingerbread cookies should the packers use today?")
-    ap.add_argument("--tools", choices=["v1", "v2", "v3", "v4"], default="v2")
+    ap.add_argument("--tools", choices=["v1", "v2", "v3", "v4", "v5"], default="v2")
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 2)
     args = ap.parse_args()
 
