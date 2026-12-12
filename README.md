@@ -31,6 +31,18 @@ The numbers are from the runs in `runs/`. Run it yourself and your timings will 
 
 ## What the traces looked like
 
+![AI Agents dashboard in Sentry: 18 model calls, 26,990 tokens, and the top tool is "unparseable"](docs/agents-overview.png)
+
+v1 ends in an error: the tool result blew the context window.
+
+![v1 trace](docs/trace-v1.png)
+
+![v2 trace](docs/trace-v2.png)
+
+![v4 first try: every tool call unparseable](docs/trace-v4-parse-errors.png)
+
+![v4 trace](docs/trace-v4.png)
+
 v2, from `sentry trace view` (the agent asks for the same inbound shipments four times and never finds the shortage):
 
 ```
